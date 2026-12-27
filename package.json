@@ -4,6 +4,9 @@
   "private": true,
   "description": "Vessel Compliance Monitoring System - CS-220 semester project (MySQL)",
   "main": "server/index.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "setup": "node scripts/setup-db.js",
     "start": "node server/index.js",

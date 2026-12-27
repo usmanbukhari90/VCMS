@@ -9,7 +9,9 @@ module.exports = function dbConfig() {
     password: process.env.DB_PASSWORD || '',
     charset: 'utf8mb4',
     // MySQL 8 encrypts the password with the server's public key. Fetching that key
-    // is safe on this computer; over a network it would need TLS, so it stays off.
-    ...(local && { allowPublicKeyRetrieval: true }),
+    // is safe on this computer.
+    // An online server gets an encrypted connection instead. Hosts such as Railway use
+    // a certificate they signed themselves, so its issuer cannot be checked.
+    ...(local ? { allowPublicKeyRetrieval: true } : { ssl: { rejectUnauthorized: false } }),
   };
 };
