@@ -67,6 +67,8 @@ const badgeClass = {
   Active: 'good', Open: 'high', 'Under Review': 'medium', Resolved: 'good',
 };
 export const badge = (label) => html`<span class="badge ${badgeClass[label] ?? ''}"><i></i>${label}</span>`;
+// Score as a number and a short bar in the colour of its risk level
+export const meter = (score, level) => html`<span class="meter ${String(level).toLowerCase()}"><b>${score}</b><span><i style="width:${Math.min(100, Number(score) || 0)}%"></i></span></span>`;
 export const vesselLink = (id, name) => html`<a href="#/vessels/${id}">${name}</a>`;
 
 export function toast(message, bad = false) {
@@ -95,7 +97,7 @@ export function table(target, { columns, rows, onRow, filter, search = true, pag
 
   show(target, html`
     ${(search || filter) && html`<div class="table-tools">
-      ${search && html`<input type="search" placeholder="Search" aria-label="Search this table">`}
+      ${search && html`<input type="search" placeholder="Search this table" aria-label="Search this table">`}
       ${filter && html`<select aria-label="${filter.label}"><option value="">${filter.label}: all</option>
         ${filter.options.map((o) => html`<option ${o === choice ? 'selected' : ''}>${o}</option>`)}</select>`}
       <span class="count"></span></div>`}

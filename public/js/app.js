@@ -1,5 +1,7 @@
 // Page frame, navigation and routing.
-import { state, api, html, show, $, formDialog, toast, logo } from './core.js';
+import { state, api, html, show, $, formDialog, toast, logo, time } from './core.js';
+import { icon } from './icons.js';
+import { setUpSearch } from './search.js';
 
 // Each page is one file in js/pages, loaded when it is opened.
 const menu = [
@@ -14,20 +16,31 @@ let visit = 0;   // increases on every navigation, so a slow old page cannot ove
 
 function drawFrame() {
   const admin = state.user.role === 'Admin';
+  const groups = menu.map(([group, links]) => [group, links.filter(([, , adminOnly]) => admin || !adminOnly)]);
+  const initials = state.user.full_name.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase();
   show($('#app'), html`<div class="frame">
-    <header class="side"><a class="brand" href="#/dashboard">${logo}VCMS</a>
-      <button class="btn small menu-btn" aria-expanded="false">Menu</button>
-      <nav aria-label="Main">${menu.map(([group, links]) => html`<p>${group}</p>
-        ${links.filter(([, , adminOnly]) => admin || !adminOnly).map(([id, label]) => html`<a href="#/${id}" data-page="${id}">${label}</a>`)}`)}</nav>
-      <div class="me"><b>${state.user.full_name}</b>${state.user.role}<br>
-        <button class="linkish" id="password">Password</button><button class="linkish" id="logout">Sign out</button></div>
-    </header><main id="page" tabindex="-1"></main></div>`);
+    <aside class="side"><a class="brand" href="#/dashboard">${logo}VCMS</a>
+      <nav aria-label="Main">${groups.map(([group, links]) => html`<p>${group}</p>
+        ${links.map(([id, label]) => html`<a href="#/${id}" data-page="${id}">${icon(id)}${label}</a>`)}`)}</nav></aside>
+    <div class="shade"></div>
+    <div class="stage"><header class="topbar">
+        <button class="btn menu-btn" aria-expanded="false" aria-label="Menu">${icon('menu')}</button>
+        <div class="finder">${icon('search')}<input type="search" placeholder="Find a vessel or page" aria-label="Find a vessel or page" role="combobox" aria-expanded="false" aria-controls="found" autocomplete="off"><kbd>Ctrl K</kbd>
+          <ul id="found" role="listbox" hidden></ul></div>
+        <time class="clock" title="All times in VCMS are UTC"></time>
+        <details class="me"><summary><span class="face" aria-hidden="true">${initials}</span><span class="who"><b>${state.user.full_name}</b>${state.user.role}</span></summary>
+          <div><button id="password">Change password</button><button id="logout">Sign out</button></div></details>
+      </header><main id="page" tabindex="-1"></main></div></div>`);
 
   const side = $('.side');
-  $('.menu-btn').onclick = (e) => {
-    side.classList.toggle('open');
-    e.target.setAttribute('aria-expanded', side.classList.contains('open'));
+  const openMenu = (open) => {
+    side.classList.toggle('open', open);
+    $('.menu-btn').setAttribute('aria-expanded', open);
   };
+  $('.menu-btn').onclick = () => openMenu(!side.classList.contains('open'));
+  $('.shade').onclick = () => openMenu(false);
+  setUpSearch($('.finder'), groups.flatMap(([, links]) => links));
+  tick();
   $('#logout').onclick = async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     state.user = null;
@@ -47,6 +60,26 @@ function drawFrame() {
   });
 }
 
+function tick() {
+  const clock = $('.clock');
+  if (clock) clock.textContent = `${time(new Date().toISOString())} UTC`;
+}
+setInterval(tick, 10000);
+document.addEventListener('click', (e) => {
+  const account = $('.me[open]');
+  if (account && !e.target.closest('.me summary')) account.open = false;
+});
+
+// Number of open alerts, next to "Alerts" in the menu
+async function countAlerts() {
+  const rows = await api('/alerts').catch(() => []);
+  const link = $('.side [data-page=alerts]');
+  if (!link) return;
+  $('.pill', link)?.remove();
+  const open = rows.filter((r) => r.status === 'Open').length;
+  if (open) link.insertAdjacentHTML('beforeend', String(html`<span class="pill" title="${open} open alerts">${open}</span>`));
+}
+
 async function openPage() {
   if (!state.user) return;
   const [path, search] = location.hash.replace(/^#\/?/, '').split('?');
@@ -59,9 +92,12 @@ async function openPage() {
     else link.removeAttribute('aria-current');
   });
   $('.side').classList.remove('open');
+  $('.menu-btn').setAttribute('aria-expanded', 'false');
+  countAlerts();
 
   const page = document.createElement('div');
-  show(page, html`<p class="empty">Loading</p>`);
+  page.className = 'page';
+  show(page, html`<div class="loading" role="status" aria-label="Loading"><i></i><i></i><i></i></div>`);
   $('#page').replaceChildren(page);
   window.scrollTo(0, 0);
   if (!known) {
