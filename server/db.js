@@ -1,13 +1,10 @@
 // One shared MySQL connection pool and two small helpers.
 const mysql = require('mysql2/promise');
+const dbConfig = require('./db-config');
 
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || '127.0.0.1',
-  port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
+  ...dbConfig(),
   database: 'vcms',
-  charset: 'utf8mb4',
   dateStrings: true,      // times stay exactly as stored (UTC), no timezone shift
   decimalNumbers: true,
 });

@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const readline = require('readline');
 const mysql = require('mysql2/promise');
+const dbConfig = require('../server/db-config');
 const { runSqlFile } = require('./sql-runner');
 
 const root = path.join(__dirname, '..');
@@ -38,13 +39,7 @@ async function main() {
   if (!fs.existsSync(envFile) && !process.env.DB_USER) await createEnvFile();
   require('dotenv').config({ path: envFile, quiet: true });
 
-  const connection = await mysql.createConnection({
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD || '',
-    charset: 'utf8mb4',
-  });
+  const connection = await mysql.createConnection(dbConfig());
 
   try {
     const [existing] = await connection.query("SHOW DATABASES LIKE 'vcms'");
