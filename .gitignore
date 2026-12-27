@@ -1,0 +1,6 @@
+node_modules/
+.env
+*.log
+
+# Course hand-outs and private drafts stay on this computer
+Documentation/
