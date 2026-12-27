@@ -1,0 +1,4 @@
+# Vercel only gets the website files. The server and database run on Railway.
+/*
+!/public
+!/vercel.json

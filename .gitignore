@@ -4,3 +4,7 @@ node_modules/
 
 # Course hand-outs and private drafts stay on this computer
 Documentation/
+
+# Link to the online version
+.vercel
+.env.local

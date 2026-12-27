@@ -40,6 +40,13 @@ To start again with fresh sample data, run `npm run setup` again and answer `yes
 - *MySQL refused the login*: correct `DB_PASSWORD` in `.env`.
 - *Port 3000 is already in use*: change `PORT` in `.env`.
 
+## Online version
+
+https://vessel-vcms.vercel.app
+
+Vercel serves the website files in `public/` and passes `/api` and `/lib` on to Railway,
+which runs the server and MySQL (see `vercel.json`). The demo passwords do not work there.
+
 ## What is in the project
 
 | Folder | Content |
