@@ -1,6 +1,6 @@
 // The sea on the sign-in page. Two 3D ships are drawn into pictures first; a
 // shader then draws sky, clouds, waves and the ships with their reflections.
-// Without WebGL, createOcean returns null and a plain gradient stays visible.
+// Without WebGL a recorded film of the same scene plays instead.
 import { noiseCode, waveCode } from './3d/shaders.js';
 
 const seaShader = `
@@ -124,16 +124,9 @@ function shipStage(THREE, buildShip, light, { type, name, yaw, picture }) {
   return { ship, scene, camera, target, ratio: height / width };
 }
 
-// ships: { near: { type, name }, far: { type, name } }
-// onFrame receives the screen position of both ships, to place the labels.
-export async function createOcean(canvas, ships, onFrame) {
+async function liveOcean(canvas, ships, onFrame) {
   const { THREE, buildShip } = await import('./3d/ship-model.js');
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  } catch {
-    return null;
-  }
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });   // fails without WebGL
   renderer.shadowMap.enabled = true;
   const surroundings = new THREE.Scene();
   surroundings.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.ShaderMaterial({
@@ -171,6 +164,9 @@ export async function createOcean(canvas, ships, onFrame) {
   let slowFrames = 0;
   let previous = begin;
   let frame = 0;
+  let recorded = false;
+  // the browser can take the graphics card away at any time
+  canvas.addEventListener('webglcontextlost', () => { if (canvas.isConnected) { recorded = true; recordedOcean(canvas, onFrame); } });
 
   function photograph(stage, seconds) {
     stage.ship.rotation.set(Math.sin(seconds * 0.6) * 0.008, 0, Math.sin(seconds * 0.45) * 0.0035);
@@ -196,7 +192,7 @@ export async function createOcean(canvas, ships, onFrame) {
     frame += 1;
     const aspect = width / height;
     const narrow = aspect < 1;
-    const horizon = narrow ? 0.24 : 0.1;
+    const horizon = narrow ? 0.24 : 0.17;
     const scale = Math.min(1, aspect / 1.5);
     // ships cross slowly and come back in on the other side
     const cross = (start, speed, size) => {
@@ -206,8 +202,8 @@ export async function createOcean(canvas, ships, onFrame) {
     const place = (stage, box, wide, y, x) => box.value.set(x, y, wide, wide * stage.ratio);
     const a = 0.8 * scale;
     const b = 0.21 * scale;
-    place(near, uniforms.nearBox, a, horizon - 0.085 + Math.sin(seconds * 0.7) * 0.0018, cross(narrow ? 0 : -0.2, 0.006, a));
-    place(far, uniforms.farBox, b, horizon - 0.014 + Math.sin(seconds * 0.9 + 1) * 0.0006, cross(narrow ? 0.2 : 0.09, 0.0007, b));
+    place(near, uniforms.nearBox, a, horizon - 0.085 + Math.sin(seconds * 0.7) * 0.0018, cross(narrow ? 0 : -0.2, 0.03, a));
+    place(far, uniforms.farBox, b, horizon - 0.014 + Math.sin(seconds * 0.9 + 1) * 0.0006, cross(narrow ? 0.2 : 0.09, 0.002, b));
     const n = uniforms.nearBox.value;
     uniforms.smoke.value.set(n.x - n.z * 0.375, n.y + n.w * 0.66, a * 0.3, 0);
     const ease = (t) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
@@ -221,6 +217,7 @@ export async function createOcean(canvas, ships, onFrame) {
     onFrame({ near: spot(n, -0.27), far: spot(uniforms.farBox.value, -0.36), seconds });
   }
   function loop(now) {
+    if (recorded) return;
     if (!canvas.isConnected) {
       renderer.dispose();
       renderer.forceContextLoss();
@@ -241,9 +238,44 @@ export async function createOcean(canvas, ships, onFrame) {
   return {
     // moves the view towards the horizon after a successful sign-in
     dive: () => new Promise((resolve) => {
-      if (still) { resolve(); return; }
+      if (still || recorded) { resolve(); return; }
       diveStart = performance.now();
       setTimeout(resolve, 750);
     }),
   };
+}
+
+// The film shows 72 seconds of the same sea and repeats without a visible cut.
+// In that time the near ship sails across once and comes back in on the left.
+// The labels follow the ships, so their places in the film are calculated here.
+const film = { width: 1600, height: 900, seconds: 72, near: { from: 0.1785, y: 0.2261, lap: 1.54 }, far: { x: 0.5475, y: 0.3063 } };
+function recordedOcean(canvas, onFrame) {
+  const video = document.createElement('video');
+  Object.assign(video, { src: '/img/sea.mp4', poster: '/img/sea.jpg', muted: true, loop: true, playsInline: true });
+  canvas.replaceWith(video);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});   // the poster stays if playing is not allowed
+  const begin = performance.now();
+  function loop(now) {
+    if (!video.isConnected) return;
+    const [w, h] = [video.clientWidth, video.clientHeight];
+    const scale = Math.max(w / film.width, h / film.height);           // same rule as object-fit: cover
+    const spot = (x, y) => ({ x: (w - film.width * scale) * 0.36 + x * film.width * scale, y: (h - film.height * scale) * 0.4 + y * film.height * scale });
+    let x = film.near.from + film.near.lap * video.currentTime / film.seconds;
+    if (x > 1.12) x -= film.near.lap;                    // out on the right, in again on the left
+    onFrame({ near: spot(x, film.near.y), far: spot(film.far.x, film.far.y), seconds: (now - begin) / 1000 });
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+  return { dive: async () => {} };
+}
+
+// ships: { near: { type, name }, far: { type, name } }
+// onFrame receives the screen position of both ships, to place the labels.
+export async function createOcean(canvas, ships, onFrame) {
+  try {
+    return await liveOcean(canvas, ships, onFrame);
+  } catch (error) {
+    console.warn('No 3D graphics, playing the recorded sea instead:', error.message);
+    return recordedOcean(canvas, onFrame);
+  }
 }
