@@ -1,9 +1,10 @@
 import { html, show, $, api, can, pageHead, table, recordDialog, deleteDialog, editColumn } from '../core.js';
+import { flag, shipPhoto, shipType } from '../visuals.js';
 
 export default async function reference(page, { reload }) {
   const [countries, types] = await Promise.all([api('/countries'), api('/vessel-types')]);
   const admin = can();
-  show(page, html`${pageHead('Reference data', 'Lists used by the other forms.')}
+  show(page, html`${pageHead('Reference data', 'Countries and ship types that the other pages choose from.')}
     <div class="cols"><section class="panel"><div class="page-head"><h2>Countries</h2>${admin && html`<button class="btn small" id="add-country">Add country</button>`}</div><div id="countries"></div></section>
     <section class="panel"><div class="page-head"><h2>Vessel types</h2>${admin && html`<button class="btn small" id="add-type">Add vessel type</button>`}</div><div id="types"></div></section></div>`);
 
@@ -23,12 +24,14 @@ export default async function reference(page, { reload }) {
   });
   table($('#countries'), {
     rows: countries,
-    columns: [{ key: 'name', label: 'Name' }, { key: 'iso_code', label: 'ISO' }, { key: 'vessels', label: 'Vessels', num: true },
+    file: 'countries',
+    columns: [{ key: 'name', label: 'Country', cell: (r) => html`<span class="with-flag big-flag">${flag(r.name)}<b>${r.name}</b></span>` }, { key: 'iso_code', label: 'ISO' }, { key: 'vessels', label: 'Vessels', num: true },
       ...(admin ? [editColumn(editCountry, (r) => deleteDialog({ noun: 'country', name: r.name, path: `/countries/${r.country_id}`, after: reload }))] : [])],
   });
   table($('#types'), {
     rows: types,
-    columns: [{ key: 'type_name', label: 'Name', cell: (r) => html`<b>${r.type_name}</b><br><span class="hint">${r.description}</span>` }, { key: 'vessels', label: 'Vessels', num: true },
+    file: 'vessel-types',
+    columns: [{ key: 'type_name', label: 'Ship type', cell: (r) => html`<div class="ship-cell">${shipPhoto(r.type_name)}<div><b>${shipType(r.type_name)}</b><span class="hint">${r.description}</span></div></div>` }, { key: 'vessels', label: 'Vessels', num: true },
       ...(admin ? [editColumn(editType, (r) => deleteDialog({ noun: 'vessel type', name: r.type_name, path: `/vessel-types/${r.type_id}`, after: reload }))] : [])],
   });
   if (admin) {

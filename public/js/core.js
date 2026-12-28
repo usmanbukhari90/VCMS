@@ -87,21 +87,28 @@ export const pageHead = (title, about, actions = '') => html`
 
 // ---- Table with search, filter, sorting and pages ----
 // columns: { key, label, cell(row), num, nowrap, sort(row) }
-// filter:  { key, label, options }
-export function table(target, { columns, rows, onRow, filter, search = true, pageSize = 15, empty = 'Nothing to show yet.' }) {
+// filter:  { key, label, options, value } or a list of them
+// card:    function that draws one row as a card; adds a Cards / Table switch
+// file:    name of the CSV file; adds a Download button
+export function table(target, { columns, rows, onRow, filter, card, cards = true, file, search = true, pageSize = 15, empty = 'Nothing to show yet.' }) {
+  const filters = [filter].flat().filter(Boolean);
+  const choices = filters.map((f) => f.value || '');
+  let asCards = Boolean(card && cards);
   let sortKey = null;
   let descending = false;
   let page = 0;
   let text = '';
-  let choice = filter?.value || '';
 
   show(target, html`
-    ${(search || filter) && html`<div class="table-tools">
+    ${(search || filters.length > 0 || card || file) && html`<div class="table-tools">
       ${search && html`<input type="search" placeholder="Search this table" aria-label="Search this table">`}
-      ${filter && html`<select aria-label="${filter.label}"><option value="">${filter.label}: all</option>
-        ${filter.options.map((o) => html`<option ${o === choice ? 'selected' : ''}>${o}</option>`)}</select>`}
-      <span class="count"></span></div>`}
-    <div class="table-wrap"><table><thead><tr>${columns.map((c) => html`
+      ${filters.map((f, i) => html`<select data-filter="${i}" aria-label="${f.label}"><option value="">${f.label}: all</option>
+        ${f.options.map((o) => html`<option ${o === choices[i] ? 'selected' : ''}>${o}</option>`)}</select>`)}
+      <span class="count"></span>
+      ${card && html`<span class="switch-view"><button type="button" data-view="cards" aria-pressed="${asCards}">Cards</button><button type="button" data-view="table" aria-pressed="${!asCards}">Table</button></span>`}
+      ${file && html`<button type="button" class="btn small" data-csv>Download CSV</button>`}</div>`}
+    ${card && html`<div class="cards" ${asCards ? '' : 'hidden'}></div>`}
+    <div class="table-wrap" ${asCards ? 'hidden' : ''}><table><thead><tr>${columns.map((c) => html`
       <th class="${c.num ? 'num' : ''}">${c.key ? html`<button type="button" data-sort="${c.key}">${c.label}<span aria-hidden="true"></span></button>`
         : html`<span>${c.label}</span>`}</th>`)}</tr></thead><tbody></tbody></table></div>
     <div class="pager" hidden><button class="btn small" data-page="-1">Previous</button><span></span><button class="btn small" data-page="1">Next</button></div>`);
@@ -114,7 +121,7 @@ export function table(target, { columns, rows, onRow, filter, search = true, pag
   let visible = [];
 
   function draw() {
-    visible = rows.filter((row, i) => (!text || searchable[i].includes(text)) && (!choice || String(row[filter.key]) === choice));
+    visible = rows.filter((row, i) => (!text || searchable[i].includes(text)) && filters.every((f, k) => !choices[k] || String(row[f.key]) === choices[k]));
     if (sortKey) {
       visible.sort((a, b) => {
         const [x, y] = [valueOf(a), valueOf(b)];
@@ -128,6 +135,10 @@ export function table(target, { columns, rows, onRow, filter, search = true, pag
     const pages = Math.max(1, Math.ceil(visible.length / pageSize));
     page = Math.min(page, pages - 1);
     const slice = visible.slice(page * pageSize, (page + 1) * pageSize);
+    if (card) {
+      show($('.cards', target), slice.length ? slice.map((row, i) => html`<article class="card-item ${onRow ? 'click' : ''}" data-i="${page * pageSize + i}">${card(row)}</article>`)
+        : html`<p class="empty">${rows.length ? 'No match for this search.' : empty}</p>`);
+    }
     show($('tbody', target), slice.length ? slice.map((row, i) => html`
       <tr class="${onRow ? 'click' : ''}" data-i="${page * pageSize + i}">${columns.map((c) => html`
         <td class="${c.num ? 'num' : ''} ${c.nowrap ? 'nowrap' : ''}">${c.cell ? c.cell(row) : row[c.key]}</td>`)}</tr>`)
@@ -142,7 +153,19 @@ export function table(target, { columns, rows, onRow, filter, search = true, pag
   }
 
   $('input[type=search]', target)?.addEventListener('input', (e) => { text = e.target.value.trim().toLowerCase(); page = 0; draw(); });
-  $('.table-tools select', target)?.addEventListener('change', (e) => { choice = e.target.value; page = 0; draw(); });
+  $('.table-tools', target)?.addEventListener('change', (e) => {
+    if (e.target.dataset.filter) { choices[e.target.dataset.filter] = e.target.value; page = 0; draw(); }
+  });
+  $('.table-tools', target)?.addEventListener('click', (e) => {
+    const { view } = e.target.dataset;
+    if (view) {
+      asCards = view === 'cards';
+      $('.cards', target).hidden = !asCards;
+      $('.table-wrap', target).hidden = asCards;
+      target.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === view));
+    }
+    if (e.target.closest('[data-csv]')) downloadCsv(file, columns.filter((c) => c.key), visible);
+  });
   $('thead', target).addEventListener('click', (e) => {
     const button = e.target.closest('[data-sort]');
     if (!button) return;
@@ -156,18 +179,35 @@ export function table(target, { columns, rows, onRow, filter, search = true, pag
     if (e.target.dataset.page) { page += Number(e.target.dataset.page); draw(); }
   });
   // Buttons with data-action="name" inside a row call columns' action handlers
-  $('tbody', target).addEventListener('click', (e) => {
-    const row = visible[e.target.closest('tr')?.dataset.i];
+  const press = (e) => {
+    const row = visible[e.target.closest('[data-i]')?.dataset.i];
     if (!row) return;
     const action = e.target.closest('[data-action]');
     if (action) {
       const handler = columns.find((c) => c.actions?.[action.dataset.action])?.actions[action.dataset.action];
       handler?.(row);
     } else if (onRow && !e.target.closest('a, button, select')) {
-      onRow(row);
+      onRow(row, e.target.closest('[data-i]'));
     }
-  });
+  };
+  $('tbody', target).addEventListener('click', press);
+  $('.cards', target)?.addEventListener('click', press);
   draw();
+}
+
+function downloadCsv(name, columns, rows) {
+  const cell = (value) => {
+    const text = String(value ?? '');
+    // a leading = + - @ would run as a formula in Excel
+    const safe = /^[=+@]|^-(?![\d.])/.test(text) ? `'${text}` : text;
+    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const text = [columns.map((c) => cell(c.label)), ...rows.map((r) => columns.map((c) => cell(r[c.key])))].map((line) => line.join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([`\ufeff${text}`], { type: 'text/csv' }));
+  link.download = `${name}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 // Standard edit / delete buttons as the last table column
@@ -177,6 +217,21 @@ export const editColumn = (onEdit, onDelete) => ({
     ${onDelete && html`<button class="btn small danger" data-action="remove">Delete</button>`}</div>`,
   actions: { edit: onEdit, remove: onDelete },
 });
+
+// ---- Dialog that shows something, with a close button ----
+export function viewDialog(content, className = '') {
+  const dialog = document.createElement('dialog');
+  dialog.className = `view ${className}`;
+  show(dialog, html`<button type="button" class="close" aria-label="Close">×</button>${content}`);
+  document.body.append(dialog);
+  const close = () => dialog.close();
+  $('.close', dialog).onclick = close;
+  dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('a[href^="#/"]')) close(); });
+  window.addEventListener('hashchange', close, { once: true });
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.showModal();
+  return dialog;
+}
 
 // ---- Form in a dialog ----
 // fields: { name, label, type, options, value, required, help, full, step }

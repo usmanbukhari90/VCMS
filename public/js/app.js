@@ -2,6 +2,7 @@
 import { state, api, html, show, $, formDialog, toast, logo, time } from './core.js';
 import { icon } from './icons.js';
 import { setUpSearch } from './search.js';
+import { loadDirectory } from './visuals.js';
 
 // Each page is one file in js/pages, loaded when it is opened.
 const menu = [
@@ -106,10 +107,10 @@ async function openPage() {
   }
   try {
     const file = name === 'vessels' && id ? 'vessel-detail' : name;
-    const module = await import(`./pages/${file}.js`).catch((error) => {
+    const [module] = await Promise.all([import(`./pages/${file}.js`).catch((error) => {
       console.error(error);
       throw new Error('This part of the project is not installed yet, or its page file has an error.');
-    });
+    }), loadDirectory()]);
     if (current !== visit) return;
     await module.default(page, { id, search: new URLSearchParams(search), reload: openPage });
   } catch (error) {

@@ -35,6 +35,9 @@ demo only.
 
 To start again with fresh sample data, run `npm run setup` again and answer `yes`.
 
+If you already have a `vcms` database from an older version, run `npm run update` once.
+It adds the descriptions of companies and ports and keeps all your data.
+
 **If something goes wrong**
 
 - *MySQL refused the login*: correct `DB_PASSWORD` in `.env`.
@@ -51,7 +54,7 @@ which runs the server and MySQL (see `vercel.json`). The demo passwords do not w
 
 | Folder | Content |
 |---|---|
-| `database/01` to `10` | Tables, functions, triggers, procedures, views, indexes, sample data. Setup runs them in order. |
+| `database/01` to `11` | Tables, functions, triggers, procedures, views, indexes, sample data. Setup runs them in order. |
 | `database/queries.sql` | 15 analytical queries, also shown on the Reports page |
 | `database/transactions.sql` | Transaction examples |
 | `database/optimization.sql` | Index and query optimization analysis |
@@ -68,6 +71,16 @@ The numbered SQL files can also be run one by one in MySQL Workbench.
 - [Vessels and ownership](docs/OWNERSHIP.md)
 - [Detection](docs/DETECTION.md)
 - [Enforcement, reports and optimization](docs/ENFORCEMENT.md)
+
+## Pictures and maps
+
+- The ships are 3D models built in code (`public/js/3d`) with [three.js](https://threejs.org), MIT licence.
+  The small pictures in `public/img/ships` were made from the same models.
+- Satellite map: NASA Blue Marble, public domain. Coastlines: Natural Earth, public domain.
+- Flags: [flag-icons](https://github.com/lipis/flag-icons), MIT licence.
+- Port photos: Wikimedia Commons. Author and licence are shown with each photo and listed in
+  `public/js/port-photos.js`.
+- Company logos and zone signs were drawn for this project. All companies and vessels are invented.
 
 ## Where each requirement is implemented
 

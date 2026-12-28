@@ -1,25 +1,32 @@
-import { html, show, $, api, can, pageHead, table, day, recordDialog, deleteDialog, editColumn } from '../core.js';
+import { html, show, $, api, can, pageHead, table, day, badge, recordDialog, deleteDialog } from '../core.js';
+import { country, flag, companyLogo, shipPhoto, vesselOf } from '../visuals.js';
 
-// Parent / subsidiary tree, built from parent_company_id
-function tree(companies, parent = null) {
-  const children = companies.filter((c) => c.parent_company_id === parent);
-  return children.length ? html`<ul class="${parent === null ? 'tree' : ''}">${children.map((c) => html`<li><div><b>${c.name}</b>
-    <span class="hint">${c.country}${c.vessels ? `, ${c.vessels} ${c.vessels === 1 ? 'vessel' : 'vessels'}` : ''}</span>
-    ${c.is_shell_suspected ? html`<span class="tag shell">Suspected shell</span>` : ''}</div>${tree(companies, c.company_id)}</li>`)}</ul>` : '';
+const shell = html`<span class="tag shell">Suspected shell</span>`;
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// Family of a company, drawn as an organisation chart from parent_company_id
+function chart(all, company, current) {
+  const children = all.filter((c) => c.parent_company_id === company.company_id);
+  return html`<li><button type="button" data-company="${company.company_id}" class="${company === current ? 'here' : ''} ${company.is_shell_suspected ? 'suspect' : ''}">${companyLogo(company.name)}<b>${company.name}</b>
+    <small>${flag(company.country)} ${count(company.vessels, 'ship', 'ships')}</small></button>
+    ${children.length > 0 && html`<ul>${children.map((c) => chart(all, c, current))}</ul>`}</li>`;
 }
 
-export default async function companies(page, { reload }) {
-  const [rows, controllers] = await Promise.all([api('/companies'), api('/controllers')]);
+export default async function companies(page, { id, reload }) {
+  const [rows, controllers, ownership] = await Promise.all([api('/companies'), api('/controllers'), api('/ownership')]);
   const edit = can('Analyst');
-  show(page, html`${pageHead('Companies', 'Owners and operators, and the parent companies behind them.', edit && html`<button class="btn primary" id="add">Add company</button>`)}
-    <div class="cols" style="margin-top:0"><section class="panel"><h2>Who really controls several ships</h2>
-      <p class="hint">Top-level companies that hold more than one vessel through different companies.</p>
-      ${controllers.length ? controllers.map((c) => html`<div class="feed-item"><h3>${c.controller}</h3>
-        <p>${c.vessels_controlled} vessels through ${c.companies_used} companies${c.suspected_shells ? html`, <b>${c.suspected_shells} of them suspected shells</b>` : ''}</p>
-        <p class="hint">Vessels: ${c.vessels}</p><p class="hint">Through: ${c.through_companies}</p></div>`)
-        : html`<p class="empty">No company controls several vessels this way.</p>`}</section>
-      <section class="panel"><h2>Ownership structure</h2><p class="hint">Each branch belongs to the company above it.</p>${tree(rows)}</section></div>
-    <section class="panel" style="margin-top:16px"><h2>All companies</h2><div id="list" style="margin-top:10px"></div></section>`);
+  const find = (key) => rows.find((c) => c.company_id === Number(key));
+  let current = find(id) || find(controllers[0]?.controller_id) || rows[0];
+
+  show(page, html`${pageHead('Companies', 'Who owns and operates the ships, and who stands behind them.', edit && html`<button class="btn primary" id="add">Add company</button>`)}
+    <div class="company-layout"><section class="panel" id="list"></section><section class="panel profile" id="profile" aria-live="polite"></section></div>
+    <section class="panel" style="margin-top:16px"><h2>Who controls ships through other companies</h2>
+      <p class="hint">These companies are at the top of a chain and hold more than one ship through different companies.</p>
+      <div class="controllers">${controllers.length ? controllers.map((c) => html`<article>
+        <button type="button" data-company="${c.controller_id}">${companyLogo(c.controller)}<span><b>${c.controller}</b><small>${flag(c.country)} ${c.country}</small></span></button>
+        <p>${count(c.vessels_controlled, 'ship', 'ships')} through ${count(c.companies_used, 'company', 'companies')}${c.suspected_shells ? html`. <b class="bad-text">${count(c.suspected_shells, 'is a suspected shell', 'are suspected shells')}.</b>` : '.'}</p>
+        <div class="mini-ships">${c.vessels.split(', ').map((name) => html`<a href="#/vessels/${vesselOf(name)?.vessel_id}">${shipPhoto(vesselOf(name)?.type_name)}<small>${name}</small></a>`)}</div></article>`)
+    : html`<p class="empty">No company controls several ships this way.</p>`}</div></section>`);
 
   const editCompany = async (r = {}) => {
     const { countries } = await api('/lookups');
@@ -32,19 +39,56 @@ export default async function companies(page, { reload }) {
           options: rows.filter((c) => c.company_id !== r.company_id).map((c) => ({ id: c.company_id, name: c.name })), help: 'None for a top-level company' },
         { name: 'incorporation_date', label: 'Incorporated on', type: 'date', value: r.incorporation_date },
         { name: 'is_shell_suspected', label: 'Suspected shell company', type: 'checkbox', value: r.is_shell_suspected },
+        { name: 'description', label: 'What the company does', type: 'textarea', value: r.description, full: true, help: 'A few lines, up to 600 characters' },
       ],
     });
   };
   table($('#list'), {
     rows,
+    pageSize: 9,
+    file: 'companies',
+    filter: { key: 'country', label: 'Country', options: [...new Set(rows.map((r) => r.country))].sort() },
+    onRow: (r) => select(r),
     columns: [
-      { key: 'name', label: 'Company', cell: (r) => html`<b>${r.name}</b> ${r.is_shell_suspected ? html`<span class="tag shell">Suspected shell</span>` : ''}` },
-      { key: 'country', label: 'Registered in' },
-      { key: 'parent_name', label: 'Parent company', cell: (r) => r.parent_name || 'None (top level)' },
-      { key: 'incorporation_date', label: 'Incorporated', nowrap: true, cell: (r) => day(r.incorporation_date) },
-      { key: 'vessels', label: 'Vessels', num: true },
-      ...(edit ? [editColumn(editCompany, (r) => deleteDialog({ noun: 'company', name: r.name, path: `/companies/${r.company_id}`, after: reload }))] : []),
+      { key: 'name', label: 'Company', cell: (r) => html`<div class="company-cell" data-row="${r.company_id}">${companyLogo(r.name)}<div><b>${r.name}</b><span class="hint">${flag(r.country)}${r.country}</span>${r.is_shell_suspected ? shell : ''}</div></div>` },
+      { key: 'vessels', label: 'Ships', num: true },
     ],
   });
+
+  function select(company, scroll = false) {
+    current = company;
+    history.replaceState(null, '', `#/companies/${company.company_id}`);
+    const parent = find(company.parent_company_id);
+    let top = company;
+    while (find(top.parent_company_id)) top = find(top.parent_company_id);
+    const daughters = rows.filter((c) => c.parent_company_id === company.company_id);
+    const held = ownership.filter((o) => o.company_id === company.company_id);
+    const now = held.filter((o) => !o.end_date);
+    const before = held.filter((o) => o.end_date);
+    const ships = [...new Set(now.map((o) => o.vessel_id))];
+    show($('#profile'), html`<header>${companyLogo(company.name)}<div><h2>${company.name}</h2><p>${country(company.country)} ${company.is_shell_suspected ? shell : ''}</p></div>
+      ${edit && html`<div class="actions"><button class="btn small" id="edit">Edit</button><button class="btn small danger" id="remove">Delete</button></div>`}</header>
+      <p class="about">${company.description || 'No description has been written for this company yet.'}</p>
+      ${company.is_shell_suspected ? html`<p class="note">A shell company exists mainly on paper. It is often used to hide who really owns a ship.</p>` : ''}
+      <dl class="fact-grid"><div><dt>Founded</dt><dd>${day(company.incorporation_date) || 'Unknown'}</dd></div>
+        <div><dt>Position</dt><dd>${parent ? `Belongs to ${parent.name}` : daughters.length ? 'Top of its group' : 'Independent'}</dd></div>
+        <div><dt>Daughter companies</dt><dd>${daughters.length}</dd></div><div><dt>Ships held in the past</dt><dd>${before.length ? before.map((o) => o.vessel_name).join(', ') : 'None'}</dd></div></dl>
+      <h3>Ships today</h3>${ships.length ? html`<div class="mini-ships big">${ships.map((key) => {
+        const v = vesselOf(key);
+        return html`<a href="#/vessels/${key}">${shipPhoto(v?.type_name)}<b>${flag(v?.flag_country)} ${v?.name}</b><small>${now.filter((o) => o.vessel_id === key).map((o) => o.role).join(', ')}</small>${v && badge(v.risk_level)}</a>`;
+      })}</div>` : html`<p class="hint">${company.name} holds no ship directly.${daughters.length ? ' Its daughter companies do.' : ''}</p>`}
+      ${(parent || daughters.length > 0) && html`<h3>Company family</h3><div class="org-wrap"><ul class="org">${chart(rows, top, company)}</ul></div>`}`);
+    page.querySelectorAll('#list tr').forEach((tr) => tr.classList.toggle('chosen', Boolean(tr.querySelector(`[data-row="${company.company_id}"]`))));
+    if (edit) {
+      $('#edit').onclick = () => editCompany(company);
+      $('#remove').onclick = () => deleteDialog({ noun: 'company', name: company.name, path: `/companies/${company.company_id}`, after: () => { history.replaceState(null, '', '#/companies'); reload(); } });
+    }
+    if (scroll || innerWidth < 1050) $('#profile').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  page.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-company]');
+    if (button) select(find(button.dataset.company), !button.closest('.org'));
+  });
   if (edit) $('#add').onclick = () => editCompany();
+  if (current && (id || innerWidth >= 1050)) select(current);
 }

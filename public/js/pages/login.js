@@ -1,5 +1,5 @@
 import { html, show, $, api, logo } from '../core.js';
-import { shipDrawing, shipRatio } from '../ships.js';
+import { icon } from '../icons.js';
 import { createOcean } from '../ocean.js';
 
 const label = (id, name) => html`<div class="ais" id="${id}" hidden><i></i><span><b>${name}</b><small></small></span></div>`;
@@ -9,8 +9,10 @@ export default async function login(root, onSignedIn) {
   let ocean = null;
 
   show(root, html`<div class="login">
-    <div class="sea" aria-hidden="true"><canvas></canvas>${label('near', 'MV Indus Carrier')}${label('far', 'MT Gulf Horizon')}</div>
-    <p class="story">Some ships switch off their trackers. <span>We find out where they were, who they met and who owns them.</span></p>
+    <div class="sea" aria-hidden="true"><canvas></canvas>${label('near', 'MV Indus Carrier')}${label('far', 'MT Gulf Horizon')}
+      <div class="gulls">${[0, 1, 2, 3, 4].map((i) => html`<svg viewBox="0 0 40 16" style="--i:${i}"><path d="M2 5Q12 1 20 9Q28 1 38 5"/></svg>`)}</div></div>
+    <div class="story"><p>Some ships switch off their trackers. <span>We find out where they were, who they met and who owns them.</span></p>
+      <ul>${[['map', 'Follow every ship on a live map'], ['gaps', 'Notice when a tracker goes silent'], ['ownership', 'Trace the real owner behind a ship']].map(([name, text]) => html`<li>${icon(name)}${text}</li>`)}</ul></div>
     <main class="card"><span class="brand">${logo}VCMS</span><div id="form"></div></main></div>`);
 
   // The far ship goes silent for a while, again and again: this is what VCMS detects.
@@ -28,8 +30,8 @@ export default async function login(root, onSignedIn) {
     }
   }
   createOcean($('.sea canvas'), {
-    near: { svg: shipDrawing('Container Ship'), ratio: shipRatio('Container Ship') },
-    far: { svg: shipDrawing('Oil Tanker'), ratio: shipRatio('Oil Tanker') },
+    near: { type: 'Container Ship', name: 'MV Indus Carrier' },
+    far: { type: 'Oil Tanker', name: 'MT Gulf Horizon' },
   }, placeLabels).then((result) => { ocean = result; }).catch(console.error);
 
   function draw() {
