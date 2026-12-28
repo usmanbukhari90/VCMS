@@ -16,7 +16,7 @@ router.get('/map', async (req, res) => {
            FROM vw_latest_position lp JOIN vw_vessel_overview v ON v.vessel_id = lp.vessel_id
            ORDER BY v.name`),
     query('SELECT * FROM protected_zone'),
-    query('SELECT port_id, name, latitude, longitude FROM port'),
+    query(`SELECT p.*, c.name AS country FROM port p JOIN country c ON c.country_id = p.country_id`),
     query('SELECT * FROM vw_encounter_detail'),
   ]);
   res.json({ vessels, zones, ports, encounters });
@@ -88,7 +88,7 @@ router.get('/incursions', async (req, res) => {
 // ---- Ports and visits ----
 addCrud(router, '/ports', {
   table: 'port', key: 'port_id', roles: ['Analyst'],
-  columns: ['name', 'country_id', 'latitude', 'longitude'],
+  columns: ['name', 'country_id', 'latitude', 'longitude', 'description'],
   list: `SELECT p.*, c.name AS country,
                 (SELECT COUNT(*) FROM port_visit pv WHERE pv.port_id = p.port_id) AS visits,
                 (SELECT COUNT(*) FROM port_visit pv WHERE pv.port_id = p.port_id

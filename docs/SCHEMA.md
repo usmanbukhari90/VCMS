@@ -9,11 +9,11 @@ Primary keys are **bold**, foreign keys are *italic*, `?` marks a column that ma
 | country | **country_id**, name, iso_code |
 | vessel_type | **type_id**, type_name, description? |
 | vessel | **vessel_id**, imo_number, mmsi, name, *type_id*, *flag_country_id*, gross_tonnage?, build_year?, status |
-| company | **company_id**, name, *registered_country_id*, *parent_company_id*?, is_shell_suspected, incorporation_date? |
+| company | **company_id**, name, *registered_country_id*, *parent_company_id*?, is_shell_suspected, incorporation_date?, description? |
 | ownership | **ownership_id**, *vessel_id*, *company_id*, role, start_date, end_date? |
 | position_ping | **ping_id**, *vessel_id*, ping_time, latitude, longitude, speed_knots?, heading? |
 | protected_zone | **zone_id**, name, zone_type, min_lat, max_lat, min_lon, max_lon, max_silence_hours |
-| port | **port_id**, name, *country_id*, latitude, longitude |
+| port | **port_id**, name, *country_id*, latitude, longitude, description? |
 | port_visit | **visit_id**, *vessel_id*, *port_id*, arrival_time, departure_time? |
 | signal_gap | **gap_id**, *vessel_id*, *last_ping_id*, *next_ping_id*?, gap_start, gap_end?, duration_hours (generated), *zone_id*? |
 | encounter | **encounter_id**, *vessel_a_id*, *vessel_b_id*, start_time, end_time, latitude, longitude, signal_off_flag |

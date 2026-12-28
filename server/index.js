@@ -34,6 +34,8 @@ app.use(express.static(path.join(root, 'public')));
 app.use('/lib/leaflet', express.static(path.join(root, 'node_modules/leaflet/dist')));
 app.use('/lib/topojson', express.static(path.join(root, 'node_modules/topojson-client/dist')));
 app.use('/lib/atlas', express.static(path.join(root, 'node_modules/world-atlas'), { maxAge: '1d' }));
+app.use('/lib/three', express.static(path.join(root, 'node_modules/three/build'), { maxAge: '1d' }));
+app.use('/lib/flags', express.static(path.join(root, 'node_modules/flag-icons/flags/4x3'), { maxAge: '1d' }));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(session({

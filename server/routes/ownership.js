@@ -37,7 +37,7 @@ router.get('/vessels/:id/ownership-chain', async (req, res) => {
 // ---- Companies ----
 addCrud(router, '/companies', {
   table: 'company', key: 'company_id', roles: ['Analyst'],
-  columns: ['name', 'registered_country_id', 'parent_company_id', 'is_shell_suspected', 'incorporation_date'],
+  columns: ['name', 'registered_country_id', 'parent_company_id', 'is_shell_suspected', 'incorporation_date', 'description'],
   list: `SELECT c.*, co.name AS country, p.name AS parent_name,
                 (SELECT COUNT(DISTINCT o.vessel_id) FROM vw_current_ownership o
                  WHERE o.company_id = c.company_id) AS vessels
