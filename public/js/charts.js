@@ -1,5 +1,5 @@
 // Small SVG charts with tooltips. No chart library needed.
-import { html, show, $, day } from './core.js';
+import { html, show, $, day, time } from './core.js';
 
 export const riskParts = [
   { key: 'gap_component', label: 'Gaps and zones', max: 40, color: 'var(--series-1)' },
@@ -99,5 +99,49 @@ export function riskLine(target, scores, { medium, high }) {
     <text class="strong" x="${x(last)}" y="${y(scores[last].score) - 12}" text-anchor="middle">${scores[last].score}</text>
     <text x="${left}" y="${height - 4}">${day(scores[0].computed_at)}</text><text x="${width - right}" y="${height - 4}" text-anchor="end">${day(scores[last].computed_at)}</text>
     </svg></div>`);
+  addTips(target);
+}
+
+// One row per vessel, one bar per silent period
+export function gapTimeline(target, gaps, until, onSelect) {
+  const at = (text) => Date.parse(`${text.replace(' ', 'T')}Z`);
+  const end = at(until);
+  const begin = Math.min(end - 7 * 864e5, ...gaps.map((g) => at(g.gap_start)).filter((t) => t > end - 60 * 864e5));
+  const names = [...new Map(gaps.map((g) => [g.vessel_id, g.vessel_name]))];
+  const width = Math.max(360, target.clientWidth || 640); const left = 150; const row = 34;
+  const height = names.length * row + 26;
+  const x = (t) => left + ((Math.max(t, begin) - begin) / (end - begin)) * (width - left - 12);
+  const days = Math.max(1, Math.round((end - begin) / 864e5 / 5));
+  const ticks = [];
+  for (let t = Math.ceil(begin / 864e5) * 864e5; t <= end; t += days * 864e5) ticks.push(t);
+  show(target, html`<div class="chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Silent periods of each vessel">
+    ${ticks.map((t) => html`<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="0" y2="${height - 22}"/><text x="${Math.min(x(t), width - 24)}" y="${height - 5}" text-anchor="middle">${day(new Date(t).toISOString()).slice(0, -5)}</text>`)}
+    ${names.map(([id, name], i) => html`<text class="strong" x="${left - 12}" y="${i * row + 21}" text-anchor="end">${name}</text><rect x="${left}" y="${i * row + 15}" width="${width - left - 12}" height="4" rx="2" fill="#dfe9ed"/>
+      ${gaps.filter((g) => g.vessel_id === id && (!g.gap_end || at(g.gap_end) > begin)).map((g) => html`<g class="mark pick" data-gap="${gaps.indexOf(g)}" data-tip="${`${name}\nFrom ${time(g.gap_start)}\nSilent for ${g.silent} h${g.is_ongoing ? ', still dark' : ''}${g.zone_name ? `\n${g.zone_name}` : ''}`}">
+        <rect class="hit" x="${x(at(g.gap_start)) - 6}" y="${i * row}" width="${x(g.gap_end ? at(g.gap_end) : end) - x(at(g.gap_start)) + 12}" height="${row}"/>
+        <rect x="${x(at(g.gap_start))}" y="${i * row + 8}" width="${Math.max(6, x(g.gap_end ? at(g.gap_end) : end) - x(at(g.gap_start)))}" height="18" rx="3" fill="${g.zone_id ? 'var(--series-2)' : 'var(--series-1)'}" stroke="#fff" stroke-width="2"/></g>`)}`)}
+    </svg></div>${legend([{ label: 'In a protected zone', color: 'var(--series-2)' }, { label: 'Elsewhere', color: 'var(--series-1)' }])}`);
+  addTips(target);
+  target.onclick = (e) => { const g = gaps[e.target.closest('[data-gap]')?.dataset.gap]; if (g) onSelect(g); };
+}
+
+// Parts of a whole as one bar, with the numbers written in the legend
+export function shareBar(target, items) {
+  const total = items.reduce((sum, i) => sum + i.value, 0) || 1;
+  show(target, html`<div class="chart"><div class="share">${items.filter((i) => i.value).map((i) => html`<span style="flex:${i.value};background:${i.color}" data-tip="${`${i.label}: ${i.value}\n${Math.round((i.value / total) * 100)}% of ${total}`}"></span>`)}</div></div>
+    ${legend(items.map((i) => ({ ...i, label: `${i.label}: ${i.value}` })))}`);
+  addTips(target);
+}
+
+// Horizontal bars for one number per name
+export function plainBars(target, rows, { unit = '' } = {}) {
+  const width = Math.max(320, target.clientWidth || 640); const left = Math.min(250, width * 0.38); const row = 30;
+  const top = Math.max(1, ...rows.map((r) => Number(r.value)));
+  const short = (text) => (text.length > left / 7 ? `${text.slice(0, Math.floor(left / 7) - 1)}…` : text);
+  show(target, html`<div class="chart"><svg viewBox="0 0 ${width} ${rows.length * row + 4}" role="img" aria-label="Bar chart">
+    ${rows.map((r, i) => html`<g class="mark" data-tip="${`${r.name}\n${r.value}${unit}`}"><rect class="hit" x="0" y="${i * row}" width="${width}" height="${row}"/>
+      <text class="strong" x="${left - 10}" y="${i * row + 20}" text-anchor="end">${short(r.name)}</text>
+      <rect x="${left}" y="${i * row + 7}" width="${Math.max(2, (r.value / top) * (width - left - 70))}" height="16" rx="3" fill="var(--series-1)"/>
+      <text x="${left + Math.max(2, (r.value / top) * (width - left - 70)) + 7}" y="${i * row + 20}">${r.value}${unit}</text></g>`)}</svg></div>`);
   addTips(target);
 }
